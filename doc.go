@@ -154,7 +154,7 @@
 // Encoding safety:
 //   - JSON, JSONP and XML buffer the payload and commit the status only
 //     after a successful encode, so an encoding error can be reported before
-//     the response is written — the handler can still send a proper error.
+//     the response is written - the handler can still send a proper error.
 //   - WithStreamJSON opts into zero-copy streaming when memory matters more
 //     than that guarantee.
 //

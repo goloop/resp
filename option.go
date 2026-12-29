@@ -35,7 +35,7 @@ func WithHeader(key string, values ...string) Option {
 
 // WithStatus sets the status code of the response.
 //
-// Note: Error ignores this option — its first argument is authoritative for
+// Note: Error ignores this option - its first argument is authoritative for
 // the HTTP status. NoContent always responds with 204 regardless.
 func WithStatus(code int) Option {
 	return func(r *Response) *Response {

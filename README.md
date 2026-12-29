@@ -4,7 +4,7 @@
 
 `resp` crafts HTTP responses on top of Go's standard `net/http`. Instead of
 setting a content type, writing a status and encoding a body by hand, you call
-one helper that does all three consistently — and reports an encoding error
+one helper that does all three consistently - and reports an encoding error
 before anything is committed. It has **no third-party dependencies**.
 
 Use it two ways: package helpers (`resp.JSON(w, data, opts...)`) or a chainable
@@ -13,11 +13,11 @@ accept the same functional options.
 
 ## Features
 
-- Quick response methods — JSON, JSONP, XML, HTML, String, Blob, Stream,
+- Quick response methods - JSON, JSONP, XML, HTML, String, Blob, Stream,
   Created/Accepted/NoContent, Redirect, file downloads.
-- **Safe-by-default encoding** — a JSON/XML error never leaves a half-written
+- **Safe-by-default encoding** - a JSON/XML error never leaves a half-written
   success response (opt into streaming with `WithStreamJSON()`).
-- **Validated JSONP** — callback names checked against a strict whitelist.
+- **Validated JSONP** - callback names checked against a strict whitelist.
 - Flexible headers and status via composable options; simple cookie handling.
 - Field projection (`OnlyFields`/`ExcludeFields`), custom JSON encoders, and a
   conservative `SecurityHeaders()` preset.
@@ -58,7 +58,7 @@ func HandleChained(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-Because JSON is buffered by default, a failed encode has written nothing — a
+Because JSON is buffered by default, a failed encode has written nothing - a
 fallback error response still works:
 
 ```go
@@ -69,7 +69,7 @@ if err := resp.JSON(w, data); err != nil {
 ```
 
 > Like `http.ResponseWriter`, a `resp` response is **not** safe for concurrent
-> use — write from a single goroutine until the handler returns.
+> use - write from a single goroutine until the handler returns.
 
 ## Documentation
 

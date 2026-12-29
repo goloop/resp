@@ -34,7 +34,7 @@ func ExampleError() {
 	// {"code":1042,"message":"User not found"}
 }
 
-// ExampleOnlyFields keeps only the whitelisted fields of a struct — a typical
+// ExampleOnlyFields keeps only the whitelisted fields of a struct - a typical
 // way to hide a password before serialization.
 func ExampleOnlyFields() {
 	type User struct {
@@ -51,7 +51,7 @@ func ExampleOnlyFields() {
 	// Output: {"Email":"user@example.com","ID":1}
 }
 
-// ExampleCreated returns 201 Created with a Location header and a JSON body —
+// ExampleCreated returns 201 Created with a Location header and a JSON body -
 // the idiomatic response after creating a REST resource.
 func ExampleCreated() {
 	w := httptest.NewRecorder()

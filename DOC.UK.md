@@ -1,4 +1,4 @@
-# resp — довідник
+# resp - довідник
 
 Повний довідник пакета `resp`: ментальна модель, помічники відповідей, білдер
 `Response`, опції, гарантія безпечного за замовчуванням кодування, безпекові
@@ -27,14 +27,14 @@
 
 `resp` створює HTTP-відповіді поверх стандартного `net/http`. Замість того щоб
 вручну виставляти тип вмісту, писати статус і кодувати тіло, ви викликаєте один
-помічник, що робить усі три речі узгоджено — і повідомляє про помилку кодування
+помічник, що робить усі три речі узгоджено - і повідомляє про помилку кодування
 до того, як щось зафіксовано.
 
 Дві форми покривають усі випадки:
 
-1. **Пакетні помічники** — `resp.JSON(w, data, opts...)` і подібні: один виклик,
+1. **Пакетні помічники** - `resp.JSON(w, data, opts...)` і подібні: один виклик,
    `http.ResponseWriter`, опційні функціональні опції.
-2. **Білдер `Response`** — `resp.NewResponse(w).SetStatus(...).SetHeader(...)`:
+2. **Білдер `Response`** - `resp.NewResponse(w).SetStatus(...).SetHeader(...)`:
    ланцюгова конфігурація, тоді термінальний метод (`JSON`, `HTML`, …).
 
 Обидва приймають ті самі значення `Option`, тож усе, що можна зробити інлайн,
@@ -44,7 +44,7 @@
 import "github.com/goloop/resp/v2"
 ```
 
-Зручний тип `resp.R` — це `map[string]any`, зручно для ad-hoc JSON:
+Зручний тип `resp.R` - це `map[string]any`, зручно для ad-hoc JSON:
 
 ```go
 resp.JSON(w, resp.R{"message": "Hello", "status": "success"})
@@ -73,7 +73,7 @@ resp.JSON(w, resp.R{"message": "Hello", "status": "success"})
 | `ServeFileAsDownload(w, filename, data)` | завантаження з пам'яті |
 
 Дефолтні типи вмісту застосовуються автоматично (`application/json;
-charset=utf-8` тощо), а дефолтний статус — `200 OK`.
+charset=utf-8` тощо), а дефолтний статус - `200 OK`.
 
 ## Білдер Response
 
@@ -99,21 +99,21 @@ resp.NewResponse(w).
 
 ## Опції
 
-Опції — це значення `func(*Response) *Response`, які приймає кожен помічник і
+Опції - це значення `func(*Response) *Response`, які приймає кожен помічник і
 `NewResponse`. Вони поділяються на кілька родин:
 
-- **Статус** — `WithStatus(code)` плюс іменована константа для кожного статусу
+- **Статус** - `WithStatus(code)` плюс іменована константа для кожного статусу
   (`WithStatusCreated()`, `WithStatusNotFound()`, …).
-- **Заголовки** — `WithHeader(key, values...)`, плюс типізовані помічники `Add…`
+- **Заголовки** - `WithHeader(key, values...)`, плюс типізовані помічники `Add…`
   для повного набору стандартних заголовків (`AddETag`, `AddLastModified`,
   `AddCacheControl`, `AddContentDisposition(type, filename)`, CORS
   `AddAccessControl…`, `AddLink`, `AddWarning` та багато інших).
-- **Тип вмісту** — шорткати `As…` (`AsApplicationJSON()`, `AsTextHTML()`,
+- **Тип вмісту** - шорткати `As…` (`AsApplicationJSON()`, `AsTextHTML()`,
   `AsOctetStream()`, …).
-- **Кукі** — `WithCookie(cookie)`.
-- **Поведінка JSON** — `WithStreamJSON()`, `ApplyJSONEncoder(fn)`.
-- **Помилки** — `WithErrorCode(n)`, `WithErrorSlug(s)`.
-- **Безпека** — `SecurityHeaders()`, `WithCSP(policy)`.
+- **Кукі** - `WithCookie(cookie)`.
+- **Поведінка JSON** - `WithStreamJSON()`, `ApplyJSONEncoder(fn)`.
+- **Помилки** - `WithErrorCode(n)`, `WithErrorSlug(s)`.
+- **Безпека** - `SecurityHeaders()`, `WithCSP(policy)`.
 
 ```go
 resp.JSON(w, data,
@@ -129,7 +129,7 @@ resp.JSON(w, data,
 func Error(w http.ResponseWriter, status int, message string, opts ...Option) error
 ```
 
-**Перший аргумент — завжди HTTP-статус.** Він пишеться в рядок статусу й
+**Перший аргумент - завжди HTTP-статус.** Він пишеться в рядок статусу й
 дзеркалиться в поле `code` JSON-тіла, тож вони ніколи не розходяться:
 
 ```go
@@ -162,7 +162,7 @@ resp.Error(w, http.StatusConflict, "That name is taken",
 ## Безпечне за замовчуванням кодування
 
 За замовчуванням `JSON`/`JSONP`/`XML` кодують спершу в пульований буфер, тож
-помилка серіалізації повертається **до** того, як зафіксовано рядок статусу, —
+помилка серіалізації повертається **до** того, як зафіксовано рядок статусу, -
 хендлер усе ще може надіслати належну відповідь-помилку:
 
 ```go
@@ -198,6 +198,9 @@ if err := resp.JSONP(w, data, callback); err != nil {
 }
 ```
 
+Відповідь несе `X-Content-Type-Options: nosniff`, якщо заголовок ще не
+встановлено, тож браузер сприймає її лише як скрипт.
+
 ## Кастомний JSON-енкодер
 
 Під'єднайте будь-який енкодер, що задовольняє `JSONEncodeFunc`
@@ -231,6 +234,12 @@ resp.JSON(w, data)
 `json:"-"` не виводиться ніколи (тож воно не просочиться крізь редагування).
 Структури без json-тегів мапляться за іменами Go-полів.
 
+Результат має ту саму форму, яку `encoding/json` дає цьому значенню: поля
+вбудованої структури стоять поруч з іншими, зовнішнє поле ховає вбудоване з тим
+самим іменем, `omitempty` та `omitzero` пропускають порожнє поле, а `string`
+записує число чи булеве значення рядком. Тож вилучення поля прибирає цей ключ і
+більше нічого не змінює.
+
 ## Файли й завантаження
 
 ```go
@@ -249,7 +258,7 @@ nosniff` і форму RFC 5987 `filename*` для не-ASCII імен.
 
 `SecurityHeaders()` застосовує консервативний, широко безпечний пресет
 (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
-strict-origin-when-cross-origin`). CSP — явна опція, бо корисна політика залежить
+strict-origin-when-cross-origin`). CSP - явна опція, бо корисна політика залежить
 від застосунку:
 
 ```go
@@ -289,7 +298,7 @@ var ErrInvalidJSONPCallback = errors.New("invalid JSONP callback name")
 
 ## Рецепти й поради
 
-**Завжди перевіряйте помилку — відновитися безпечно.** У дефолтному буферованому
+**Завжди перевіряйте помилку - відновитися безпечно.** У дефолтному буферованому
 режимі невдалий `JSON` нічого не записав, тож запасна відповідь `Error` спрацює.
 
 **Тримайте статус і тіло синхронно.** Використовуйте `Error` (статус

@@ -1,4 +1,4 @@
-# resp — reference
+# resp - reference
 
 The full reference for the `resp` package: the mental model, the response
 helpers, the `Response` builder, options, the safe-by-default encoding
@@ -27,14 +27,14 @@ Ukrainian version: **[DOC.UK.md](DOC.UK.md)**.
 
 `resp` crafts HTTP responses on top of the standard `net/http`. Instead of
 setting a content type, writing a status and encoding a body by hand, you call
-one helper that does all three consistently — and reports an encoding error
+one helper that does all three consistently - and reports an encoding error
 before anything is committed.
 
 Two shapes cover every use:
 
-1. **Package helpers** — `resp.JSON(w, data, opts...)` and friends: one call, a
+1. **Package helpers** - `resp.JSON(w, data, opts...)` and friends: one call, a
    `http.ResponseWriter`, optional functional options.
-2. **A `Response` builder** — `resp.NewResponse(w).SetStatus(...).SetHeader(...)`:
+2. **A `Response` builder** - `resp.NewResponse(w).SetStatus(...).SetHeader(...)`:
    chainable configuration, then a terminal method (`JSON`, `HTML`, …).
 
 Both accept the same `Option` values, so anything you can do inline you can also
@@ -102,18 +102,18 @@ back the current state.
 Options are `func(*Response) *Response` values accepted by every helper and by
 `NewResponse`. They fall into a few families:
 
-- **Status** — `WithStatus(code)` plus a named constant for every status
+- **Status** - `WithStatus(code)` plus a named constant for every status
   (`WithStatusCreated()`, `WithStatusNotFound()`, …).
-- **Headers** — `WithHeader(key, values...)`, plus typed `Add…` helpers for the
+- **Headers** - `WithHeader(key, values...)`, plus typed `Add…` helpers for the
   full set of standard headers (`AddETag`, `AddLastModified`, `AddCacheControl`,
   `AddContentDisposition(type, filename)`, CORS `AddAccessControl…`, `AddLink`,
   `AddWarning`, and many more).
-- **Content type** — `As…` shortcuts (`AsApplicationJSON()`, `AsTextHTML()`,
+- **Content type** - `As…` shortcuts (`AsApplicationJSON()`, `AsTextHTML()`,
   `AsOctetStream()`, …).
-- **Cookies** — `WithCookie(cookie)`.
-- **JSON behaviour** — `WithStreamJSON()`, `ApplyJSONEncoder(fn)`.
-- **Errors** — `WithErrorCode(n)`.
-- **Security** — `SecurityHeaders()`, `WithCSP(policy)`.
+- **Cookies** - `WithCookie(cookie)`.
+- **JSON behaviour** - `WithStreamJSON()`, `ApplyJSONEncoder(fn)`.
+- **Errors** - `WithErrorCode(n)`.
+- **Security** - `SecurityHeaders()`, `WithCSP(policy)`.
 
 ```go
 resp.JSON(w, data,
@@ -163,7 +163,7 @@ supplied.
 ## Safe-by-default encoding
 
 By default `JSON`/`JSONP`/`XML` encode into a pooled buffer first, so a
-serialization error is returned **before** the status line is committed — the
+serialization error is returned **before** the status line is committed - the
 handler can still send a proper error response:
 
 ```go
@@ -199,6 +199,9 @@ if err := resp.JSONP(w, data, callback); err != nil {
 }
 ```
 
+The response carries `X-Content-Type-Options: nosniff` unless the header is
+already set, so a browser takes it for a script and nothing else.
+
 ## Custom JSON encoder
 
 Plug in any encoder satisfying `JSONEncodeFunc` (`func(w io.Writer, v any) error`):
@@ -230,6 +233,12 @@ Both follow `json` tags: a tagged field is projected under its `json` name, a
 field may be selected by either its `json` name or its Go field name, and a
 `json:"-"` field is never emitted (so it cannot leak through the redaction).
 Structs without json tags are keyed by their Go field names.
+
+The result has the shape `encoding/json` gives the same value: the fields of an
+embedded struct stand beside the others, an outer field hides an embedded one
+of its name, `omitempty` and `omitzero` leave an empty field out, and `string`
+writes a number or a boolean as a string. Dropping a field therefore removes
+that key and changes nothing else.
 
 ## Files and downloads
 
@@ -288,7 +297,7 @@ so you can decide how to react.
 
 ## Recipes and tips
 
-**Always check the error — it's safe to recover.** In the default buffered mode,
+**Always check the error - it's safe to recover.** In the default buffered mode,
 a failed `JSON` has written nothing, so a fallback `Error` response still works.
 
 **Keep status and body in sync.** Use `Error` (status mirrored into `code`)

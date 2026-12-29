@@ -267,7 +267,7 @@ func (r *Response) JSON(data any) error {
 
 	// Streaming mode (opt-in): encode straight into the ResponseWriter.
 	// An encoding error may surface only after the status line and part of
-	// the body were already flushed — the caller accepts that explicitly.
+	// the body were already flushed - the caller accepts that explicitly.
 	if r.streamJSON {
 		r.httpWriter.WriteHeader(r.statusCode)
 		return r.encodeJSON(r.httpWriter, data)
@@ -286,7 +286,7 @@ func (r *Response) JSON(data any) error {
 	return err
 }
 
-// JSONIndent sends an indented (pretty-printed) JSON response — handy for
+// JSONIndent sends an indented (pretty-printed) JSON response - handy for
 // human-facing or debug endpoints. Unlike JSON it always uses the standard
 // library encoder with the given prefix and indent, ignoring any custom
 // encoder set via ApplyJSONEncoder (indentation is the whole point). Encoding
@@ -322,6 +322,13 @@ func (r *Response) JSONP(data any, callback string) error {
 	}
 
 	r.prepare(StatusOK, MIMEApplicationJavaScriptCharsetUTF8)
+
+	// The response is a script built around a value the caller may not
+	// control. It must be taken for nothing but a script, so the browser is
+	// told not to guess another type for it.
+	if r.httpWriter.Header().Get(HeaderXContentTypeOptions) == "" {
+		r.httpWriter.Header().Set(HeaderXContentTypeOptions, "nosniff")
+	}
 
 	// Encode into a buffer first: this both lets us trim the trailing
 	// newline and keeps the status uncommitted until encoding succeeds.
@@ -490,7 +497,7 @@ func (r *Response) Redirect(url string) error {
 	switch r.statusCode {
 	case StatusMultipleChoices, StatusMovedPermanently, StatusFound,
 		StatusSeeOther, StatusTemporaryRedirect, StatusPermanentRedirect:
-		// A real redirect status — keep it.
+		// A real redirect status - keep it.
 	default:
 		r.statusCode = StatusFound // default to 302 for non-redirect codes
 	}

@@ -49,14 +49,14 @@ func (w *trackingWriter) Write(b []byte) (int, error) {
 }
 
 // cyclicNode builds a self-referential structure that the JSON encoder
-// rejects with a cycle error — a realistic way an encode can fail midway.
+// rejects with a cycle error - a realistic way an encode can fail midway.
 type cyclicNode struct {
 	Name string      `json:"name"`
 	Next *cyclicNode `json:"next"`
 }
 
 // -----------------------------------------------------------------------
-// BUG-01 — encoding errors must not commit a success status (buffered mode).
+// BUG-01 - encoding errors must not commit a success status (buffered mode).
 // -----------------------------------------------------------------------
 
 func TestJSON_EncodeError_DoesNotCommitStatus(t *testing.T) {
@@ -152,7 +152,7 @@ func TestJSON_StreamMode_ValidPayload(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// BUG-06 — JSONP callback names are validated (reflected-XSS vector).
+// BUG-06 - JSONP callback names are validated (reflected-XSS vector).
 // -----------------------------------------------------------------------
 
 func TestJSONP_RejectsUnsafeCallbacks(t *testing.T) {
@@ -221,7 +221,7 @@ func TestJSONP_AcceptsSafeCallbacks(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// BUG-03 — Error: status is the HTTP status, body code mirrors it.
+// BUG-03 - Error: status is the HTTP status, body code mirrors it.
 // -----------------------------------------------------------------------
 
 func TestError_StatusSemantics(t *testing.T) {
@@ -303,7 +303,7 @@ func TestError_StatusSemantics(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// BUG-04 — Redirect only honours genuine redirect codes.
+// BUG-04 - Redirect only honours genuine redirect codes.
 // -----------------------------------------------------------------------
 
 func TestRedirect_StatusCodes(t *testing.T) {
@@ -347,7 +347,7 @@ func TestRedirect_StatusCodes(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// BUG-02 — ServeFileAsDownload sets length, nosniff and UTF-8 file names.
+// BUG-02 - ServeFileAsDownload sets length, nosniff and UTF-8 file names.
 // -----------------------------------------------------------------------
 
 func TestServeFileAsDownload_HeadersAndUnicode(t *testing.T) {
@@ -411,7 +411,7 @@ func TestServeFileAsDownload_HeadersAndUnicode(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// JSONIndent — pretty output, buffered safety, custom encoder ignored.
+// JSONIndent - pretty output, buffered safety, custom encoder ignored.
 // -----------------------------------------------------------------------
 
 func TestJSONIndent(t *testing.T) {
@@ -429,7 +429,7 @@ func TestJSONIndent(t *testing.T) {
 }
 
 func TestJSONIndent_IgnoresCustomEncoder(t *testing.T) {
-	// A custom encoder must NOT hijack JSONIndent — indentation is the point.
+	// A custom encoder must NOT hijack JSONIndent - indentation is the point.
 	enc := func(w io.Writer, v any) error { return errFromEncoder }
 	w := httptest.NewRecorder()
 	r := NewResponse(w, ApplyJSONEncoder(enc))
@@ -484,7 +484,7 @@ func TestRFC5987Encode(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// New API — XML, Blob, Created, Accepted, getters.
+// New API - XML, Blob, Created, Accepted, getters.
 // -----------------------------------------------------------------------
 
 func TestXML(t *testing.T) {
@@ -641,7 +641,7 @@ func TestStatusAndHeaderGetters(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// Security headers — conservative preset + explicit CSP opt-in.
+// Security headers - conservative preset + explicit CSP opt-in.
 // -----------------------------------------------------------------------
 
 func TestSecurityHeaders(t *testing.T) {
@@ -692,7 +692,7 @@ func TestWithCSP(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// fields — map projection must not depend on the concrete value type and
+// fields - map projection must not depend on the concrete value type and
 // must never panic (the legacy code type-asserted map[string]any).
 // -----------------------------------------------------------------------
 
@@ -716,7 +716,7 @@ func TestOnlyExcludeFields_NonAnyMap(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// Concurrency — the buffer pool must not leak data between responses.
+// Concurrency - the buffer pool must not leak data between responses.
 // -----------------------------------------------------------------------
 
 func TestJSON_ConcurrentBufferPool(t *testing.T) {
@@ -765,12 +765,12 @@ func TestJSON_LargePayloadBeyondPoolLimit(t *testing.T) {
 }
 
 // -----------------------------------------------------------------------
-// Fuzz — adversarial inputs for the security-sensitive surfaces.
+// Fuzz - adversarial inputs for the security-sensitive surfaces.
 // -----------------------------------------------------------------------
 
 // FuzzJSONPCallback asserts the core safety invariant: any callback the
 // validator accepts contains only characters that are safe to splice into a
-// JavaScript call site — never quotes, brackets, semicolons or whitespace.
+// JavaScript call site - never quotes, brackets, semicolons or whitespace.
 func FuzzJSONPCallback(f *testing.F) {
 	for _, s := range []string{"cb", "a.b.c", "<script>", "x();", "", "$_"} {
 		f.Add(s)

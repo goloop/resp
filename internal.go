@@ -45,8 +45,8 @@ func putBuf(buf *bytes.Buffer) {
 // jsonpCallbackRe compiles, lazily and exactly once, the whitelist that a
 // JSONP callback name must match. The grammar mirrors a JavaScript member
 // expression: an identifier, optionally followed by dotted identifiers
-// (e.g. "cb", "app.handlers.onData"). Anything outside this set — quotes,
-// parentheses, angle brackets, semicolons, whitespace — is rejected, which
+// (e.g. "cb", "app.handlers.onData"). Anything outside this set - quotes,
+// parentheses, angle brackets, semicolons, whitespace - is rejected, which
 // closes the reflected-XSS / script-injection vector around JSONP padding.
 var jsonpCallbackRe = sync.OnceValue(func() *regexp.Regexp {
 	return regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$`)

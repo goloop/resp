@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-29
+
+Give OnlyFields and ExcludeFields the shape encoding/json gives a struct: fields of embedded structs are kept, omitempty, omitzero and string are honoured.
+
+Send X-Content-Type-Options: nosniff with JSONP responses.
+
 ## [2.3.2] - 2026-10-18
 
 Recognize single-value headers regardless of letter case.
@@ -91,7 +97,7 @@ Module path changed to `github.com/goloop/resp/v2`.
   status only after a successful encode, so an encoding error no longer leaves a
   half-written success response. Direct streaming is available via
   `WithStreamJSON()`.
-- **Breaking:** `Error(w, status, message, ...)` — the first argument is the HTTP
+- **Breaking:** `Error(w, status, message, ...)` - the first argument is the HTTP
   status, written to the status line and mirrored into the body `code`. It takes
   precedence over `WithStatus`; out-of-range values fall back to `500`.
 - **Breaking:** `JSONP` validates the callback name and returns
