@@ -236,7 +236,8 @@ Structs without json tags are keyed by their Go field names.
 
 The result has the shape `encoding/json` gives the same value: the fields of an
 embedded struct stand beside the others, an outer field hides an embedded one
-of its name, `omitempty` and `omitzero` leave an empty field out, and `string`
+of its name, two fields that claim one name on equal terms are both left out,
+`omitempty` and `omitzero` leave an empty field out, and `string`
 writes a number or a boolean as a string. Dropping a field therefore removes
 that key and changes nothing else.
 

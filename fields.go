@@ -3,8 +3,11 @@ package resp
 import (
 	"encoding/json"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"unicode"
 )
 
 // OnlyFields extracts only the specified fields from the provided
@@ -219,7 +222,8 @@ func filterFields(data any, fields []string, keep bool) any {
 //     tagged `json:"-"` is never emitted (it must not leak through a redaction
 //     helper);
 //   - the fields of an embedded struct stand beside the others, as if they
-//     were declared there; an outer field hides an embedded one of its name;
+//     were declared there; an outer field hides an embedded one of its name,
+//     and two fields that claim one name on equal terms are both left out;
 //   - a field tagged omitempty or omitzero is left out when it is empty or
 //     zero, and one tagged string is written as a string.
 //
@@ -228,123 +232,240 @@ func filterFields(data any, fields []string, keep bool) any {
 // `Password string json:"password"` field. Fields without a json tag keep
 // emitting under their Go field name.
 func pickStruct(rv reflect.Value, set map[string]struct{}, keep bool) R {
-	result := make(R)
-	depths := make(map[string]int)
-	collectFields(rv, set, keep, 0, result, depths, nil)
+	fields := visibleFields(rv.Type())
+	result := make(R, len(fields))
 
-	return result
-}
-
-// collectFields adds the fields of rv to result. depth is how many embedded
-// structs deep rv is; depths remembers at what depth each name was taken, so
-// that a field hides the deeper ones of its name and never the other way.
-// expanding lists the embedded types on the way down, which stops a type that
-// embeds itself through a pointer.
-func collectFields(
-	rv reflect.Value,
-	set map[string]struct{},
-	keep bool,
-	depth int,
-	result R,
-	depths map[string]int,
-	expanding []reflect.Type,
-) {
-	rt := rv.Type()
-	for i := range rt.NumField() {
-		f := rt.Field(i)
-		tag := parseJSONTag(f)
-		if tag.skip {
-			continue // json:"-": never serialized, never leaked
-		}
-
-		// An embedded struct without a name of its own gives its fields to
-		// the struct that embeds it. This holds for an unexported type too:
-		// its exported fields are still promoted.
-		if f.Anonymous && !tag.named {
-			fv, ft := rv.Field(i), f.Type
-			if ft.Kind() == reflect.Ptr {
-				ft = ft.Elem()
-				if ft.Kind() == reflect.Struct {
-					if fv.IsNil() || slicesContains(expanding, ft) {
-						continue
-					}
-					fv = fv.Elem()
-				}
-			}
-			if ft.Kind() == reflect.Struct {
-				collectFields(fv, set, keep, depth+1, result, depths, append(expanding, rt))
-				continue
-			}
-		}
-
-		// What is left of the unexported fields is an embedded struct that
-		// the tag gives a name to. It cannot be read as one value, but its
-		// fields can, so it is written as the map of them.
-		var whole any
-		readable := f.IsExported()
-		if !readable {
-			if !f.Anonymous {
-				continue // reflect cannot read unexported fields; skip them
-			}
-			fv, ft := rv.Field(i), f.Type
-			if ft.Kind() == reflect.Ptr {
-				ft = ft.Elem()
-			}
-			if ft.Kind() != reflect.Struct {
-				continue
-			}
-			if fv.Kind() == reflect.Ptr {
-				if !fv.IsNil() {
-					whole = pickStruct(fv.Elem(), nil, false)
-				}
-			} else {
-				whole = pickStruct(fv, nil, false)
-			}
-		}
-
-		// A field hides the deeper ones of its name, whether or not it is
-		// itself selected: a name that is dropped must not come back from
-		// an embedded struct. Of two at the same depth the first stands.
-		if d, taken := depths[tag.name]; taken && d <= depth {
-			continue
-		}
-		depths[tag.name] = depth
-		delete(result, tag.name)
-
-		_, byName := set[tag.name]
-		_, byField := set[f.Name]
+fieldLoop:
+	for i := range fields {
+		f := &fields[i]
+		_, byName := set[f.name]
+		_, byField := set[f.goName]
 		if (byName || byField) != keep {
 			continue
 		}
 
-		if !readable {
-			if whole != nil || !tag.omitEmpty {
-				result[tag.name] = whole
+		// A field that sits behind a nil embedded pointer is absent.
+		fv := rv
+		for _, n := range f.index {
+			if fv.Kind() == reflect.Ptr {
+				if fv.IsNil() {
+					continue fieldLoop
+				}
+				fv = fv.Elem()
 			}
+			fv = fv.Field(n)
+		}
+
+		if f.whole {
+			// An unexported embedded struct that the tag gives a name to
+			// cannot be read as one value, but its fields can, so it is
+			// written as the map of them.
+			var whole any
+			if fv.Kind() != reflect.Ptr {
+				whole = pickStruct(fv, nil, false)
+			} else if !fv.IsNil() {
+				whole = pickStruct(fv.Elem(), nil, false)
+			}
+			if whole == nil && f.omitEmpty || f.omitZero && fv.IsZero() {
+				continue
+			}
+			result[f.name] = whole
 			continue
 		}
 
-		fv := rv.Field(i)
-		if tag.omitEmpty && isEmptyValue(fv) || tag.omitZero && isZeroValue(fv) {
+		if f.omitEmpty && isEmptyValue(fv) {
 			continue
 		}
-		if tag.asString {
+		if f.omitZero && (f.isZero == nil && fv.IsZero() || f.isZero != nil && f.isZero(fv)) {
+			continue
+		}
+		if f.asString {
 			if quoted, ok := quotedValue(fv); ok {
-				result[tag.name] = quoted
+				result[f.name] = quoted
 				continue
 			}
 		}
-		result[tag.name] = fv.Interface()
+		result[f.name] = fv.Interface()
 	}
+
+	return result
 }
 
-func slicesContains(list []reflect.Type, t reflect.Type) bool {
-	for _, v := range list {
-		if v == t {
-			return true
+// visibleField is one field of a struct as encoding/json sees it.
+type visibleField struct {
+	name      string // the key the field serializes under
+	goName    string // the Go name of the field
+	index     []int  // the way to the field through embedded structs
+	tagged    bool   // the name comes from the tag
+	whole     bool   // an unexported embedded struct with a tag name
+	omitEmpty bool
+	omitZero  bool
+	asString  bool
+	isZero    func(reflect.Value) bool // the IsZero method, when the type has one
+}
+
+// zeroer is what omitzero asks a value that can tell by itself.
+type zeroer interface{ IsZero() bool }
+
+var (
+	zeroerType = reflect.TypeFor[zeroer]()
+	fieldCache sync.Map // reflect.Type -> []visibleField
+)
+
+// visibleFields lists the fields encoding/json writes for a struct type. The
+// answer depends on the type alone, never on a value: which of two fields of
+// one name stands is settled before any of them is read.
+//
+// The rules are those of encoding/json. Embedded structs give their fields
+// to the struct that embeds them. Of several fields with one name the least
+// deeply nested stands; at the same depth the one named by a tag does; and
+// when that still leaves more than one, none of them is written.
+func visibleFields(t reflect.Type) []visibleField {
+	if cached, ok := fieldCache.Load(t); ok {
+		return cached.([]visibleField)
+	}
+
+	type embedded struct {
+		typ   reflect.Type
+		index []int
+	}
+	current, next := []embedded{}, []embedded{{typ: t}}
+	var count, nextCount map[reflect.Type]int
+	visited := map[reflect.Type]bool{}
+	var fields []visibleField
+
+	for len(next) > 0 {
+		current, next = next, current[:0]
+		count, nextCount = nextCount, map[reflect.Type]int{}
+
+		for _, e := range current {
+			if visited[e.typ] {
+				continue
+			}
+			visited[e.typ] = true
+
+			for i := range e.typ.NumField() {
+				sf := e.typ.Field(i)
+				if sf.Anonymous {
+					et := sf.Type
+					if et.Kind() == reflect.Ptr {
+						et = et.Elem()
+					}
+					if !sf.IsExported() && et.Kind() != reflect.Struct {
+						continue
+					}
+				} else if !sf.IsExported() {
+					continue // reflect cannot read unexported fields; skip them
+				}
+				tag := parseJSONTag(sf)
+				if tag.skip {
+					continue // json:"-": never serialized, never leaked
+				}
+
+				index := make([]int, len(e.index)+1)
+				copy(index, e.index)
+				index[len(e.index)] = i
+
+				ft := sf.Type
+				if ft.Name() == "" && ft.Kind() == reflect.Ptr {
+					ft = ft.Elem()
+				}
+
+				if tag.named || !sf.Anonymous || ft.Kind() != reflect.Struct {
+					f := visibleField{
+						name:      tag.name,
+						goName:    sf.Name,
+						index:     index,
+						tagged:    tag.named,
+						whole:     !sf.IsExported(),
+						omitEmpty: tag.omitEmpty,
+						omitZero:  tag.omitZero,
+						asString:  tag.asString,
+					}
+					if f.omitZero && !f.whole {
+						f.isZero = zeroFunc(sf.Type)
+					}
+					fields = append(fields, f)
+					if count[e.typ] > 1 {
+						// The type is embedded more than once at this
+						// depth: its fields meet themselves and cancel out.
+						fields = append(fields, f)
+					}
+					continue
+				}
+
+				// An embedded struct without a name of its own. This holds
+				// for an unexported type too: its exported fields are still
+				// promoted.
+				nextCount[ft]++
+				if nextCount[ft] == 1 {
+					next = append(next, embedded{typ: ft, index: index})
+				}
+			}
 		}
 	}
-	return false
+
+	sort.SliceStable(fields, func(i, j int) bool {
+		a, b := &fields[i], &fields[j]
+		if a.name != b.name {
+			return a.name < b.name
+		}
+		if len(a.index) != len(b.index) {
+			return len(a.index) < len(b.index)
+		}
+		return a.tagged && !b.tagged
+	})
+
+	out := fields[:0]
+	for i := 0; i < len(fields); {
+		j := i + 1
+		for j < len(fields) && fields[j].name == fields[i].name {
+			j++
+		}
+		// The first of a group stands unless the second is its equal in
+		// depth and in having a tag.
+		if j == i+1 || len(fields[i].index) != len(fields[i+1].index) ||
+			fields[i].tagged != fields[i+1].tagged {
+			out = append(out, fields[i])
+		}
+		i = j
+	}
+
+	cached, _ := fieldCache.LoadOrStore(t, out)
+	return cached.([]visibleField)
+}
+
+// zeroFunc returns the IsZero method omitzero uses for a field of type t, or
+// nil when the type has none and the zero value of the type decides. The
+// method is chosen by the declared type of the field, and is not called on a
+// nil pointer or on an interface that holds one.
+func zeroFunc(t reflect.Type) func(reflect.Value) bool {
+	switch {
+	case t.Kind() == reflect.Interface && t.Implements(zeroerType):
+		return func(v reflect.Value) bool {
+			return v.IsNil() ||
+				(v.Elem().Kind() == reflect.Ptr && v.Elem().IsNil()) ||
+				v.Interface().(zeroer).IsZero()
+		}
+	case t.Kind() == reflect.Ptr && t.Implements(zeroerType):
+		return func(v reflect.Value) bool {
+			return v.IsNil() || v.Interface().(zeroer).IsZero()
+		}
+	case t.Implements(zeroerType):
+		return func(v reflect.Value) bool {
+			return v.Interface().(zeroer).IsZero()
+		}
+	case reflect.PointerTo(t).Implements(zeroerType):
+		return func(v reflect.Value) bool {
+			if !v.CanAddr() {
+				boxed := reflect.New(v.Type()).Elem()
+				boxed.Set(v)
+				v = boxed
+			}
+			return v.Addr().Interface().(zeroer).IsZero()
+		}
+	}
+	return nil
 }
 
 // jsonTag is what the json tag of a field says.
@@ -370,6 +491,9 @@ func parseJSONTag(f reflect.StructField) jsonTag {
 	}
 
 	name, options, _ := strings.Cut(tag, ",")
+	if !validTagName(name) {
+		name = ""
+	}
 	t := jsonTag{name: name, named: name != ""}
 	if name == "" {
 		t.name = f.Name
@@ -390,11 +514,20 @@ func parseJSONTag(f reflect.StructField) jsonTag {
 	return t
 }
 
-// jsonName reports the key a field serializes under and whether it is omitted
-// entirely.
-func jsonName(f reflect.StructField) (name string, skip bool) {
-	t := parseJSONTag(f)
-	return t.name, t.skip
+// validTagName reports whether a tag may name a field: letters, digits and
+// the punctuation encoding/json allows. Any other name is ignored.
+func validTagName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, c := range name {
+		switch {
+		case strings.ContainsRune("!#$%&()*+-./:;<=>?@[]^_{|}~ ", c):
+		case !unicode.IsLetter(c) && !unicode.IsDigit(c):
+			return false
+		}
+	}
+	return true
 }
 
 // isEmptyValue reports what omitempty means by empty: false, 0, a nil pointer
@@ -410,22 +543,6 @@ func isEmptyValue(v reflect.Value) bool {
 		return v.IsZero()
 	}
 	return false
-}
-
-// isZeroValue reports what omitzero means by zero: the IsZero method of the
-// value when it has one, the zero value of the type otherwise.
-func isZeroValue(v reflect.Value) bool {
-	if v.Kind() == reflect.Ptr || v.Kind() == reflect.Interface {
-		if v.IsNil() {
-			return true
-		}
-	}
-	if v.CanInterface() {
-		if z, ok := v.Interface().(interface{ IsZero() bool }); ok {
-			return z.IsZero()
-		}
-	}
-	return v.IsZero()
 }
 
 // quotedValue is the value of a field tagged string: its JSON form inside a

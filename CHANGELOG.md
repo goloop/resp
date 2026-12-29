@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-29
+
+Settle fields that share a name the way encoding/json does, by the types alone: a tagged name wins at equal depth, two equal claims are both left out, and a nil embedded pointer no longer lets a deeper field through.
+
+Choose the IsZero method for omitzero by the declared type of the field. OnlyFields and ExcludeFields panicked on an interface field that held a nil pointer.
+
 ## [2.4.0] - 2026-12-29
 
 Give OnlyFields and ExcludeFields the shape encoding/json gives a struct: fields of embedded structs are kept, omitempty, omitzero and string are honoured.
