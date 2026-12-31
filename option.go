@@ -496,10 +496,12 @@ func AddDate(date time.Time) Option {
 
 // AddLocation sets the Location header.
 func AddLocation(value string) Option {
-	return WithHeader(HeaderLocation, value)
+	return WithHeader(HeaderLocation, escapeNonASCII(value))
 }
 
-// AddRetryAfter sets the Retry-After header.
+// AddRetryAfter sets the Retry-After header. The header counts whole
+// seconds, so a duration is rounded up: rounding down would invite the client
+// back too early, and a fraction of a second would turn into "right now".
 func AddRetryAfter[T int | time.Time | time.Duration](value T) Option {
 	return func(r *Response) *Response {
 		var stringValue string
@@ -509,7 +511,11 @@ func AddRetryAfter[T int | time.Time | time.Duration](value T) Option {
 		case time.Time:
 			stringValue = v.UTC().Format(http.TimeFormat)
 		case time.Duration:
-			stringValue = strconv.Itoa(int(v.Seconds()))
+			seconds := int64(v / time.Second)
+			if v%time.Second > 0 {
+				seconds++
+			}
+			stringValue = strconv.FormatInt(max(seconds, 0), 10)
 		}
 
 		return WithHeader(HeaderRetryAfter, stringValue)(r)
@@ -769,7 +775,7 @@ func AddWarning(warnings ...WarningHeader) Option {
 			}
 
 			if warning.Text != "" {
-				value += " \"" + warning.Text + "\""
+				value += " " + quotedString(warning.Text)
 			}
 
 			if dateStr != "" {
@@ -816,12 +822,12 @@ func AddAccessControlExposeHeaders(value ...string) Option {
 func AddLink(links ...LinkHeader) Option {
 	return func(r *Response) *Response {
 		for _, link := range links {
-			linkValue := fmt.Sprintf("<%s>; rel=\"%s\"", link.URI, link.Rel)
+			linkValue := fmt.Sprintf("<%s>; rel=%s", link.URI, quotedString(link.Rel))
 			if link.Type != "" {
-				linkValue += fmt.Sprintf("; type=\"%s\"", link.Type)
+				linkValue += "; type=" + quotedString(link.Type)
 			}
 			if link.Title != "" {
-				linkValue += fmt.Sprintf("; title=\"%s\"", link.Title)
+				linkValue += "; title=" + quotedString(link.Title)
 			}
 
 			r.httpWriter.Header().Add(HeaderLink, linkValue)

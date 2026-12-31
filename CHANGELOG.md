@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.2] - 2026-12-31
+
+JSON, JSONIndent, JSONP and XML set their headers only after the payload is encoded: an error reply sent after a failed XML or JSONP used to keep their Content-Type. AddRetryAfter rounds a duration up to whole seconds. Location is percent-encoded outside ASCII, as in http.Redirect. Quotes and backslashes in the values of AddLink and AddWarning are escaped.
+
 ## [2.4.1] - 2026-12-29
 
 Settle fields that share a name the way encoding/json does, by the types alone: a tagged name wins at equal depth, two equal claims are both left out, and a nil embedded pointer no longer lets a deeper field through.

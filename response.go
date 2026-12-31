@@ -263,12 +263,11 @@ func (r *Response) ExpiredCookie(name string) *Response {
 // zero-copy streaming with WithStreamJSON when memory matters more than this
 // guarantee (see WithStreamJSON for the trade-offs).
 func (r *Response) JSON(data any) error {
-	r.prepare(StatusOK, MIMEApplicationJSONCharsetUTF8)
-
 	// Streaming mode (opt-in): encode straight into the ResponseWriter.
 	// An encoding error may surface only after the status line and part of
 	// the body were already flushed - the caller accepts that explicitly.
 	if r.streamJSON {
+		r.prepare(StatusOK, MIMEApplicationJSONCharsetUTF8)
 		r.httpWriter.WriteHeader(r.statusCode)
 		return r.encodeJSON(r.httpWriter, data)
 	}
@@ -281,6 +280,7 @@ func (r *Response) JSON(data any) error {
 		return err
 	}
 
+	r.prepare(StatusOK, MIMEApplicationJSONCharsetUTF8)
 	r.httpWriter.WriteHeader(r.statusCode)
 	_, err := r.httpWriter.Write(buf.Bytes())
 	return err
@@ -292,8 +292,6 @@ func (r *Response) JSON(data any) error {
 // encoder set via ApplyJSONEncoder (indentation is the whole point). Encoding
 // is buffered, so an error is reported before the status line is committed.
 func (r *Response) JSONIndent(data any, prefix, indent string) error {
-	r.prepare(StatusOK, MIMEApplicationJSONCharsetUTF8)
-
 	buf := getBuf()
 	defer putBuf(buf)
 	enc := json.NewEncoder(buf)
@@ -302,6 +300,7 @@ func (r *Response) JSONIndent(data any, prefix, indent string) error {
 		return fmt.Errorf("failed to encode JSON response: %w", err)
 	}
 
+	r.prepare(StatusOK, MIMEApplicationJSONCharsetUTF8)
 	r.httpWriter.WriteHeader(r.statusCode)
 	_, err := r.httpWriter.Write(buf.Bytes())
 	return err
@@ -321,6 +320,15 @@ func (r *Response) JSONP(data any, callback string) error {
 		return fmt.Errorf("%w: %q", ErrInvalidJSONPCallback, callback)
 	}
 
+	// Encode into a buffer first: this both lets us trim the trailing
+	// newline and keeps the response untouched until encoding succeeds.
+	buf := getBuf()
+	defer putBuf(buf)
+	if err := r.encodeJSON(buf, data); err != nil {
+		return err
+	}
+	jsonData := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
+
 	r.prepare(StatusOK, MIMEApplicationJavaScriptCharsetUTF8)
 
 	// The response is a script built around a value the caller may not
@@ -329,15 +337,6 @@ func (r *Response) JSONP(data any, callback string) error {
 	if r.httpWriter.Header().Get(HeaderXContentTypeOptions) == "" {
 		r.httpWriter.Header().Set(HeaderXContentTypeOptions, "nosniff")
 	}
-
-	// Encode into a buffer first: this both lets us trim the trailing
-	// newline and keeps the status uncommitted until encoding succeeds.
-	buf := getBuf()
-	defer putBuf(buf)
-	if err := r.encodeJSON(buf, data); err != nil {
-		return err
-	}
-	jsonData := bytes.TrimSuffix(buf.Bytes(), []byte{'\n'})
 
 	// Write the JSONP response.
 	r.httpWriter.WriteHeader(r.statusCode)
@@ -356,14 +355,13 @@ func (r *Response) JSONP(data any, callback string) error {
 // Like JSON, the payload is encoded into a buffer first so a marshalling
 // error is reported before the status line is committed.
 func (r *Response) XML(data any) error {
-	r.prepare(StatusOK, MIMEApplicationXMLCharsetUTF8)
-
 	buf := getBuf()
 	defer putBuf(buf)
 	if err := xml.NewEncoder(buf).Encode(data); err != nil {
 		return fmt.Errorf("failed to encode XML response: %w", err)
 	}
 
+	r.prepare(StatusOK, MIMEApplicationXMLCharsetUTF8)
 	r.httpWriter.WriteHeader(r.statusCode)
 	_, err := r.httpWriter.Write(buf.Bytes())
 	return err
@@ -502,7 +500,7 @@ func (r *Response) Redirect(url string) error {
 		r.statusCode = StatusFound // default to 302 for non-redirect codes
 	}
 
-	r.httpWriter.Header().Set(HeaderLocation, url)
+	r.httpWriter.Header().Set(HeaderLocation, escapeNonASCII(url))
 	r.httpWriter.WriteHeader(r.statusCode)
 	return nil
 }
@@ -522,7 +520,7 @@ func (r *Response) NoContent() error {
 // (via WithStatus/SetStatus) is respected, otherwise 201 is used.
 func (r *Response) Created(location string, data any) error {
 	if location != "" {
-		r.httpWriter.Header().Set(HeaderLocation, location)
+		r.httpWriter.Header().Set(HeaderLocation, escapeNonASCII(location))
 	}
 	if r.statusCode == StatusUndefined {
 		r.statusCode = StatusCreated
@@ -563,6 +561,34 @@ func (r *Response) HTML(html string) error {
 	_, err := io.WriteString(r.httpWriter, html)
 	return err
 }
+
+// escapeNonASCII percent-encodes the bytes of a URL outside ASCII, the way
+// http.Redirect does: a Location header holds a URI, not raw UTF-8.
+func escapeNonASCII(s string) string {
+	const hex = "0123456789ABCDEF"
+
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x80 {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&0x0f])
+	}
+
+	return b.String()
+}
+
+// quotedString renders s as an HTTP quoted-string. Without the escapes a
+// quote in a title or a warning would end the parameter early.
+func quotedString(s string) string {
+	return `"` + quotedPairs.Replace(s) + `"`
+}
+
+var quotedPairs = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
 
 // attachmentDisposition builds a Content-Disposition value for an
 // attachment. It emits a sanitized ASCII fallback in the quoted filename
